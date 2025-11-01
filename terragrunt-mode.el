@@ -1,10 +1,13 @@
 ;;; terragrunt-mode.el --- Major mode for terragrunt configuration file -*- lexical-binding: t -*-
 
 ;; Copyright (C) 2017 by Syohei YOSHIDA
+;; 2025, Dominique Dumont
+
+;; original version copied from terraform-mode, then adapted to terragrunt
 
 ;; Author: Syohei YOSHIDA <syohex@gmail.com>
 ;; URL: https://github.com/syohex/emacs-terragrunt-mode
-;; Version: 0.06
+;; Version: 0.01
 ;; Package-Requires: ((emacs "24.3") (hcl-mode "0.03") (dash "2.17.0"))
 
 ;; This program is free software; you can redistribute it and/or modify
@@ -22,10 +25,10 @@
 
 ;;; Commentary:
 
-;; Major mode of terragrunt configuration file. terragrunt-mode provides
+;; Major mode of terragrunt configuration file.  terragrunt-mode provides
 ;; syntax highlighting, indentation function and formatting.
 
-;; Format the current buffer with terragrunt-format-buffer. To always
+;; Format the current buffer with terragrunt-format-buffer.  To always
 ;; format terragrunt buffers when saving, use:
 ;;   (setq terragrunt-format-on-save t)
 
@@ -47,39 +50,33 @@
   :type 'integer)
 
 (defcustom terragrunt-format-on-save nil
-  "Format buffer on save"
+  "Format buffer on save."
   :type 'boolean
   :group 'terragrunt-mode)
 
 (defcustom terragrunt-command "terragrunt"
-  "Command used to invoke terragrunt"
+  "Command used to invoke terragrunt."
   :type 'string
   :group 'terragrunt-mode)
 
-(defface terragrunt-resource-type-face
-  '((t :inherit font-lock-type-face))
-  "Face for resource names."
-  :group 'terragrunt-mode)
+;; (defface terragrunt-resource-type-face
+;;   '((t :inherit font-lock-type-face))
+;;   "Face for resource names."
+;;   :group 'terragrunt-mode)
 
-(define-obsolete-face-alias 'terragrunt--resource-type-face 'terragrunt-resource-type-face "1.0.0")
-
-(defface terragrunt-resource-name-face
-  '((t :inherit font-lock-function-name-face))
-  "Face for resource names."
-  :group 'terragrunt-mode)
-
-(define-obsolete-face-alias 'terragrunt--resource-name-face 'terragrunt-resource-name-face "1.0.0")
+;; (defface terragrunt-resource-name-face
+;;   '((t :inherit font-lock-function-name-face))
+;;   "Face for resource names."
+;;   :group 'terragrunt-mode)
 
 (defface terragrunt-builtin-face
   '((t :inherit font-lock-builtin-face))
   "Face for builtins."
   :group 'terragrunt-mode)
 
-(define-obsolete-face-alias 'terragrunt--builtin-face 'terragrunt-builtin-face "1.0.0")
-
 (defface terragrunt-variable-name-face
   '((t :inherit font-lock-variable-name-face))
-  "Face for varriables."
+  "Face for variables."
   :group 'terragrunt-mode)
 
 (defconst terragrunt--constants-regexp
@@ -88,25 +85,11 @@
 (defconst terragrunt--block-builtins-without-name-or-type-regexp
   (rx line-start
       (zero-or-more space)
-      (group-n 1 (or "terragrunt" "locals" "required_providers" "atlas" "connection"))
+      (group-n 1 (or "terraform" "locals" "remote_state"))
       (or (one-or-more space) "{")))
 
-(defconst terragrunt--block-builtins-with-type-only
-  (rx (or "backend" "provider" "provisioner")))
-
-(defconst terragrunt--block-builtins-with-type-only--builtin-highlight-regexp
-  (eval `(rx line-start
-         (zero-or-more space)
-         (group-n 1 (regexp ,(eval terragrunt--block-builtins-with-type-only)))
-         (one-or-more space))))
-
-(defconst terragrunt--block-builtins-with-type-only--resource-type-highlight-regexp
-  (eval `(rx (regexp ,(eval terragrunt--block-builtins-with-type-only--builtin-highlight-regexp))
-             (group-n 2 (and (not (any "=")) (+? (not space))))
-             (or (one-or-more space) "{"))))
-
 (defconst terragrunt--block-builtins-with-name-only
-  (rx (or "variable" "module" "output")))
+  (rx (or "include")))
 
 (defconst terragrunt--block-builtins-with-name-only--builtin-highlight-regexp
   (eval `(rx line-start
@@ -119,24 +102,15 @@
          (group-n 2 (+? (not space)))
          (or (one-or-more space) "{"))))
 
-(defconst terragrunt--block-builtins-with-type-and-name
-  (rx (or "data" "resource")))
+(defconst terragrunt--attribute-name-rx
+  (rx (or "inputs")))
 
-(defconst terragrunt--block-builtins-with-type-and-name--builtin-highlight-regexp
+(defconst terragrunt--attribute-assignment-statement
   (eval `(rx line-start
-         (zero-or-more space)
-         (group-n 1 (regexp ,(eval terragrunt--block-builtins-with-type-and-name)))
-         (one-or-more space))))
-
-(defconst terragrunt--block-builtins-with-type-and-name--type-highlight-regexp
-  (eval `(rx (regexp ,(eval terragrunt--block-builtins-with-type-and-name--builtin-highlight-regexp))
-         (group-n 2 "\"" (+? (not space)) "\"")
-         (one-or-more space))))
-
-(defconst terragrunt--block-builtins-with-type-and-name--name-highlight-regexp
-  (eval `(rx (regexp ,(eval terragrunt--block-builtins-with-type-and-name--type-highlight-regexp))
-         (group-n 3 (+? (not space)))
-         (or (one-or-more space) "{"))))
+      (zero-or-more space)
+      (group-n 1 (regexp, (eval terragrunt--attribute-name-rx)))
+      (zero-or-more space)
+      "=")))
 
 (defconst terragrunt--assignment-statement
   (rx line-start
@@ -148,21 +122,12 @@
 (defvar terragrunt-font-lock-keywords
   `((,terragrunt--assignment-statement 1 'terragrunt-variable-name-face)
     (,terragrunt--block-builtins-without-name-or-type-regexp 1 'terragrunt-builtin-face)
-    (,terragrunt--block-builtins-with-type-only--builtin-highlight-regexp 1 'terragrunt-builtin-face)
-    (,terragrunt--block-builtins-with-type-only--resource-type-highlight-regexp
-     (1 'terragrunt-builtin-face)
-     (2 'terragrunt-resource-type-face t))
+    (,terragrunt--attribute-assignment-statement 1 'terragrunt-builtin-face)
     (,terragrunt--block-builtins-with-name-only--builtin-highlight-regexp 1 'terragrunt-builtin-face)
     (,terragrunt--block-builtins-with-name-only--name-highlight-regexp
-     (1 'terragrunt-builtin-face)
-     (2 'terragrunt-resource-name-face t))
-    (,terragrunt--block-builtins-with-type-and-name--builtin-highlight-regexp 1 'terragrunt-builtin-face)
-    (,terragrunt--block-builtins-with-type-and-name--type-highlight-regexp 2 'terragrunt-resource-type-face t)
-    (,terragrunt--block-builtins-with-type-and-name--name-highlight-regexp
-     (1 'terragrunt-builtin-face)
-     (2 'terragrunt-resource-type-face t)
-     (3 'terragrunt-resource-name-face t))
-    (,terragrunt--constants-regexp 1 'font-lock-constant-face)
+      (1 'terragrunt-builtin-face)
+      (2 'terragrunt-resource-name-face t))
+   (,terragrunt--constants-regexp 1 'font-lock-constant-face)
     ,@hcl-font-lock-keywords))
 
 (defun terragrunt-format-buffer ()
@@ -170,7 +135,7 @@
   (interactive)
   (let ((buf (get-buffer-create "*terragrunt-fmt*")))
     (if (zerop (call-process-region (point-min) (point-max)
-                                    terragrunt-command nil buf nil "fmt" "-no-color" "-"))
+                                    terragrunt-command nil buf nil "hcl" "format" "--no-color" "-"))
         (let ((point (point))
               (window-start (window-start)))
           (erase-buffer)
@@ -179,7 +144,7 @@
             (indent-region (point-min) (point-max)))
           (goto-char point)
           (set-window-start nil window-start))
-      (message "terragrunt fmt: %s" (with-current-buffer buf (buffer-string))))
+      (message "terragrunt hcl fmt: %s" (with-current-buffer buf (buffer-string))))
     (kill-buffer buf)))
 
 (defun terragrunt-format-region ()
@@ -188,14 +153,14 @@
   (let ((buf (get-buffer-create "*terragrunt-fmt*")))
     (when (use-region-p)
     (if (zerop (call-process-region (region-beginning) (region-end)
-                                    terragrunt-command nil buf nil "fmt" "-"))
+                                    terragrunt-command nil buf nil "hcl" "fmt" "-"))
         (let ((point (region-end))
               (window-start (region-beginning)))
           (delete-region window-start point)
           (insert-buffer-substring buf)
           (goto-char point)
           (set-window-start nil window-start))
-      (message "terragrunt fmt: %s" (with-current-buffer buf (buffer-string))))
+      (message "terragrunt hcl fmt: %s" (with-current-buffer buf (buffer-string))))
     (kill-buffer buf))))
 
 (define-minor-mode terragrunt-format-on-save-mode
@@ -209,16 +174,7 @@
   (let ((search-results (make-hash-table :test #'equal))
     (menu-list '()))
     (save-match-data
-      (goto-char (point-min))
-      (while (re-search-forward terragrunt--block-builtins-with-type-only--resource-type-highlight-regexp nil t)
-        (let ((key (match-string 1))
-          (location (match-beginning 2))
-          (resource-type (replace-regexp-in-string "\"" "" (match-string 2))))
-      (-if-let (matches (gethash key search-results))
-          (puthash key (push `(,resource-type . ,location) matches) search-results)
-        (puthash key `((,resource-type . ,location)) search-results))))
-
-
+      
       (goto-char (point-min))
       (while (re-search-forward terragrunt--block-builtins-with-name-only--name-highlight-regexp nil t)
         (let ((key (match-string 1))
@@ -228,122 +184,8 @@
           (puthash key (push `(,resource-name . ,location) matches) search-results)
         (puthash key `((,resource-name . ,location)) search-results))))
 
-      (goto-char (point-min))
-      (while (re-search-forward terragrunt--block-builtins-with-type-and-name--name-highlight-regexp nil t)
-        (let* ((key (match-string 1))
-           (location (match-beginning 2))
-               (type (match-string 2))
-               (name (match-string 3))
-           (resource-name (concat (replace-regexp-in-string "\"" "" type)
-                      "/"
-                      (replace-regexp-in-string "\"" "" name))))
-      (-if-let (matches (gethash key search-results))
-          (puthash key (push `(,resource-name . ,location) matches) search-results)
-        (puthash key `((,resource-name . ,location)) search-results))))
-
       (maphash (lambda (k v) (push `(,k ,@v) menu-list)) search-results)
       menu-list)))
-
-(defun terragrunt--extract-provider (resource-name)
-  "Return the provider associated with a RESOURCE-NAME."
-  (car (split-string resource-name "_")))
-
-(defun terragrunt--extract-resource (resource-name)
-  "Return the resource associated with a RESOURCE-NAME."
-  (mapconcat #'identity (cdr (split-string resource-name "_")) "_"))
-
-(defun terragrunt--get-resource-provider-namespace (provider)
-  "Return provider namespace for PROVIDER."
-  (let ((provider-info (shell-command-to-string (concat terragrunt-command " providers"))))
-    (with-temp-buffer
-      (insert provider-info)
-      (goto-char (point-min))
-      (when (re-search-forward (concat "/\\(.*?\\)/" provider "\\]") nil t)
-        (match-string 1)))))
-
-(defun terragrunt--get-resource-provider-source (provider &optional dir)
-  "Return Terragrunt provider source for PROVIDER located in DIR.
-Terragrunt provider source is searched in `required_provider' declaration
-in current buffer or in other Terragrunt files located in the same directory
-of the file of current buffer.  If still not found, the provider source is
-searched by running command `terragrunt providers'.
-The DIR parameter is optional and used only for tests."
-  (goto-char (point-min))
-  ;; find current directory if it's not specified in arguments
-  (if (and (not dir) buffer-file-name) (setq dir (file-name-directory buffer-file-name)))
-  (let (tf-files
-        ;; try to find provider source in current buffer
-        (provider-source (terragrunt--get-resource-provider-source-in-buffer provider)))
-    ;; check if terragrunt provider-source was found
-    (when (and (= (length provider-source) 0) dir)
-        ;; find all terragrunt files of this project. One of them
-        ;; should contain required_provider declaration
-        (setq tf-files (directory-files dir nil "^[[:alnum:][:blank:]_.-]+\\.tf$")))
-    ;; iterate on terragrunt files until a provider source is found
-    (while (and (= (length provider-source) 0) tf-files)
-        (with-temp-buffer
-          (let* ((file (pop tf-files))
-                 (file-path (if dir (concat dir "/" file) file)))
-            (insert-file-contents file-path)
-            ;; look for provider source in a terragrunt file
-            (setq provider-source (terragrunt--get-resource-provider-source-in-buffer provider)))))
-    provider-source))
-
-(defun terragrunt--get-resource-provider-source-in-buffer (provider)
-  "Search and return provider namespace for PROVIDER in current buffer.
-Return nil if not found."
-  (goto-char (point-min))
-  (if (and (re-search-forward "^terragrunt[[:blank:]]*{" nil t)
-           (re-search-forward "^[[:blank:]]*required_providers[[:blank:]]*{" nil t)
-           (re-search-forward (concat "^[[:blank:]]*" provider "[[:blank:]]*=[[:blank:]]*{") nil t)
-           (re-search-forward "^[[:blank:]]*source[[:blank:]]*=[[:blank:]]*\"\\([a-z/]+\\)\"" nil t))
-      (match-string 1)))
-
-(defun terragrunt--resource-url (resource doc-dir)
-  "Return the url containing the documentation for RESOURCE using DOC-DIR."
-  (let* ((provider (terragrunt--extract-provider resource))
-          ;; search provider source in terragrunt files
-         (provider-source (terragrunt--get-resource-provider-source provider))
-         (resource-name (terragrunt--extract-resource resource)))
-    (when (= (length provider-source) 0)
-        ;; fallback to old method with terragrunt providers command
-      (setq provider-source (concat
-                             (terragrunt--get-resource-provider-namespace provider)
-                             "/" provider)))
-    (if (> (length provider-source) 0)
-        (format "https://registry.terragrunt.io/providers/%s/latest/docs/%s/%s"
-                provider-source doc-dir resource-name)
-      (user-error "Can not determine the provider source for %s" provider))))
-
-(defun terragrunt--resource-url-at-point ()
-  (save-excursion
-    (goto-char (line-beginning-position))
-    (unless (looking-at-p "^resource\\|^data")
-      (re-search-backward "^resource\\|^data" nil t))
-    (let ((doc-dir (if (equal (word-at-point) "data") "data-sources" "resources")))
-      (forward-symbol 2)
-      (terragrunt--resource-url (thing-at-point 'symbol) doc-dir))))
-
-(defun terragrunt-open-doc ()
-  "Open a browser at the URL documenting the resource at point."
-  (interactive)
-  (browse-url (terragrunt--resource-url-at-point)))
-
-(defun terragrunt-kill-doc-url ()
-  "Kill the URL documenting the resource at point (i.e. copy it to the clipboard)."
-  (interactive)
-  (let* ((url (substring-no-properties (terragrunt--resource-url-at-point))))
-    (kill-new url)
-    (message "Copied URL: %s" url)))
-
-(defun terragrunt-insert-doc-in-comment ()
-  "Insert a comment containing an URL documenting the resource at point."
-  (interactive)
-  (let ((doc-url (terragrunt--resource-url-at-point)))
-    (save-excursion
-      (unless (looking-at-p "^resource\\|^data")
-        (re-search-backward "^resource\\|^data" nil t))
-      (insert (format "# %s\n" doc-url)))))
 
 (defun terragrunt--outline-level ()
   "Return the depth to which a statement is nested in the outline.
@@ -356,10 +198,8 @@ See also `outline-level'."
   (set (make-local-variable 'outline-level) #'terragrunt--outline-level)
 
   (let ((terragrunt-keywords
-         (list "terragrunt" "locals" "required_providers" "atlas" "connection"
-               "backend" "provider" "provisioner"
-               "variable" "module" "output"
-               "data" "resource")))
+         (list "terraform" "locals" "input" "dependencies" "dependency"
+               )))
     (set (make-local-variable 'outline-regexp)
          (concat
           "^"
@@ -382,9 +222,6 @@ If the point is not at the heading, call
 
 (defvar terragrunt-mode-map
   (let ((map (make-sparse-keymap)))
-    (define-key map (kbd "C-c C-d C-w") #'terragrunt-open-doc)
-    (define-key map (kbd "C-c C-d C-c") #'terragrunt-kill-doc-url)
-    (define-key map (kbd "C-c C-d C-r") #'terragrunt-insert-doc-in-comment)
     (define-key map (kbd "C-c C-f") #'outline-toggle-children)
     map))
 
@@ -406,10 +243,11 @@ If the point is not at the heading, call
   ;; imenu
   (set (make-local-variable 'imenu-sort-function) 'imenu--sort-by-name)
   (setq imenu-create-index-function 'terragrunt--generate-imenu)
-  (imenu-add-to-menubar "Terragrunt"))
+  (imenu-add-to-menubar "Terragrunt")
+  )
 
 ;;;###autoload
-;;(add-to-list 'auto-mode-alist '("\\.t\\(f\\(vars\\)?\\|ofu\\)\\'" . terragrunt-mode))
+(add-to-list 'auto-mode-alist '("\\.hcl\\'" . terragrunt-mode))
 
 (provide 'terragrunt-mode)
 
