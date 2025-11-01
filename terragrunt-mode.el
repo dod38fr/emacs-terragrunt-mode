@@ -85,11 +85,11 @@
 (defconst terragrunt--block-builtins-without-name-or-type-regexp
   (rx line-start
       (zero-or-more space)
-      (group-n 1 (or "terraform" "locals" "remote_state"))
+      (group-n 1 (or "terraform" "locals" "remote_state" "dependencies" "exclude" "errors"))
       (or (one-or-more space) "{")))
 
 (defconst terragrunt--block-builtins-with-name-only
-  (rx (or "include")))
+  (rx (or "include" "dependency" "generate" "feature")))
 
 (defconst terragrunt--block-builtins-with-name-only--builtin-highlight-regexp
   (eval `(rx line-start
@@ -100,10 +100,12 @@
 (defconst terragrunt--block-builtins-with-name-only--name-highlight-regexp
   (eval `(rx (regexp ,(eval terragrunt--block-builtins-with-name-only--builtin-highlight-regexp))
          (group-n 2 (+? (not space)))
-         (or (one-or-more space) "{"))))
+         (one-or-more space) "{")))
 
 (defconst terragrunt--attribute-name-rx
-  (rx (or "inputs")))
+  (rx (or "inputs" "download_dir" "prevent_destroy" "iam_role" "iam_assume_role_duration"
+          "iam_assume_role_session_name" "iam_web_identity_token"
+          "terraform_binary" "terraform_version_constraint")))
 
 (defconst terragrunt--attribute-assignment-statement
   (eval `(rx line-start
@@ -172,17 +174,17 @@
 
 (defun terragrunt--generate-imenu ()
   (let ((search-results (make-hash-table :test #'equal))
-    (menu-list '()))
+        (menu-list '()))
     (save-match-data
       
       (goto-char (point-min))
       (while (re-search-forward terragrunt--block-builtins-with-name-only--name-highlight-regexp nil t)
         (let ((key (match-string 1))
-          (location (match-beginning 2))
-          (resource-name (replace-regexp-in-string "\"" "" (match-string 2))))
-      (-if-let (matches (gethash key search-results))
-          (puthash key (push `(,resource-name . ,location) matches) search-results)
-        (puthash key `((,resource-name . ,location)) search-results))))
+              (location (match-beginning 2))
+              (resource-name (replace-regexp-in-string "\"" "" (match-string 2))))
+          (-if-let (matches (gethash key search-results))
+              (puthash key (push `(,resource-name . ,location) matches) search-results)
+            (puthash key `((,resource-name . ,location)) search-results))))
 
       (maphash (lambda (k v) (push `(,k ,@v) menu-list)) search-results)
       menu-list)))
