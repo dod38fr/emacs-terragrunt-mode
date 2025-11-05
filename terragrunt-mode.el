@@ -183,8 +183,8 @@
               (location (match-beginning 2))
               (resource-name (replace-regexp-in-string "\"" "" (match-string 2))))
           (-if-let (matches (gethash key search-results))
-              (puthash key (push `(,resource-name . ,location) matches) search-results)
-            (puthash key `((,resource-name . ,location)) search-results))))
+              (puthash key (push (cons resource-name location) matches) search-results)
+            (puthash key (list (cons resource-name location)) search-results))))
 
       (maphash (lambda (k v) (push `(,k ,@v) menu-list)) search-results)
       menu-list)))
