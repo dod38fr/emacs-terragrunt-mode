@@ -47,7 +47,8 @@
 
 (defcustom terragrunt-indent-level 2
   "The tab width to use when indenting."
-  :type 'integer)
+  :type 'integer
+  :group 'terragrunt-mode)
 
 (defcustom terragrunt-format-on-save nil
   "Format buffer on save."
