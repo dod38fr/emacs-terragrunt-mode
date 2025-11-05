@@ -179,9 +179,10 @@
       
       (goto-char (point-min))
       (while (re-search-forward terragrunt--block-builtins-with-name-only--name-highlight-regexp nil t)
-        (let ((key (match-string 1))
-              (location (match-beginning 2))
-              (resource-name (replace-regexp-in-string "\"" "" (match-string 2))))
+        (let* ((key (match-string 1))
+               (name (match-string 2))
+               (location (match-beginning 2))
+               (resource-name (replace-regexp-in-string "\"" "" (concat key " " name))))
           (-if-let (matches (gethash key search-results))
               (puthash key (push (cons resource-name location) matches) search-results)
             (puthash key (list (cons resource-name location)) search-results))))
