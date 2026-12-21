@@ -5,8 +5,8 @@
 
 ;; original version copied from terraform-mode, then adapted to terragrunt
 
-;; Author: Syohei YOSHIDA <syohex@gmail.com>
-;; URL: https://github.com/syohex/emacs-terragrunt-mode
+;; Author: Dominique Dumont <domi.dumont@free.fr>
+;; URL: https://github.com/dod38fr/emacs-terragrunt-mode
 ;; Version: 0.01
 ;; Package-Requires: ((emacs "24.3") (hcl-mode "0.03") (dash "2.17.0"))
 
@@ -177,7 +177,7 @@
   (let ((search-results (make-hash-table :test #'equal))
         (menu-list '()))
     (save-match-data
-      
+
       (goto-char (point-min))
       (while (re-search-forward terragrunt--block-builtins-with-name-only--name-highlight-regexp nil t)
         (let* ((key (match-string 1))
