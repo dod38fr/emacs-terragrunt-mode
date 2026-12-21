@@ -1,0 +1,95 @@
+* terragrunt-mode.el
+:PROPERTIES:
+:CUSTOM_ID: terraform-mode.el
+:END:
+Major mode of [[https://terragrunt.com/][Terragrunt]] configuration file
+
+** COMMENT Installation
+:PROPERTIES:
+:CUSTOM_ID: installation
+:END:
+You can install =terragrunt-mode.el= from [[https://melpa.org/][MELPA]]
+by =package.el=.
+
+** Features
+:PROPERTIES:
+:CUSTOM_ID: features
+:END:
+- Syntax highlighting
+- Indentation
+- imenu
+- Formatting using =terragrunt hcl fmt=
+- Block folding
+
+*** Block folding
+:PROPERTIES:
+:CUSTOM_ID: block-folding
+:END:
+=terragrunt-mode= sets up =outline-mode= variables for block folding. To
+use =outline-mode= for block folding, enable =outline-minor-mode= in
+=terragrunt-mode-hook=:
+
+#+begin_src emacs-lisp
+(add-hook 'terragrunt-mode-hook #'outline-minor-mode)
+#+end_src
+
+You can use =outline-toggle-children= bound to =C-c C-f= to toggle
+visibility of a block at point.
+
+We also provide function =terragrunt-toggle-or-indent= which
+folds-or-indents. It is not bound by default, but you can bind it to
+=TAB= or any other key.
+
+** Customize Variables
+:PROPERTIES:
+:CUSTOM_ID: customize-variables
+:END:
+*** terragrunt-indent-level
+:PROPERTIES:
+:CUSTOM_ID: terragrunt-indent-level
+:END:
+Indentation size (default: 2). You need to call =revert-buffer= if you
+change this value outer of hook such as =eval-expression=.
+
+*** terragrunt-format-on-save
+:PROPERTIES:
+:CUSTOM_ID: terragrunt-format-on-save
+:END:
+Set to =t= to automatically format the buffer on save.
+
+** Sample Configuration
+:PROPERTIES:
+:CUSTOM_ID: sample-configuration
+:END:
+#+begin_src emacs-lisp
+(custom-set-variables
+ '(terragrunt-indent-level 4))
+#+end_src
+
+With =use-package=
+
+#+begin_src emacs-lisp
+(use-package terragrunt-mode
+  ;; if using straight
+  ;; :straight t
+
+  ;; if using package.el
+  ;; :ensure t
+  :custom (terragrunt-indent-level 4)
+  :config
+  (defun my-terragrunt-mode-init ()
+    ;; if you want to use outline-minor-mode
+    ;; (outline-minor-mode 1)
+    )
+
+  (add-hook 'terragrunt-mode-hook 'my-terragrunt-mode-init))
+#+end_src
+
+** See Also
+:PROPERTIES:
+:CUSTOM_ID: see-also
+:END:
+- [[https://github.com/syohex/emacs-hcl-mode][hcl-mode]]
+
+This major-mode inherits from hcl-mode. Most of syntax features, like
+highlighting, indentation are implemented in hcl-mode.
